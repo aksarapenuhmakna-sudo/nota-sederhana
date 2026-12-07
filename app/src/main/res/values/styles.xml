@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_bg">#DEDEE6</color>
+
+    <!-- Tema utama seluruh aplikasi -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar" />
+
+    <!-- Tema saat aplikasi dimuat (Android 7-11): gambar utuh di tengah, tidak dipotong -->
+    <style name="SplashTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_window</item>
+    </style>
+</resources>
