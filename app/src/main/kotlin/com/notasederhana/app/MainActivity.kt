@@ -547,14 +547,17 @@ class MainActivity : BaseActivity() {
 
     // ---------- Pembaruan ----------
 
+    private var latestApkUrl: String? = null
+
     private fun autoCheckUpdate() {
         val now = System.currentTimeMillis()
         if (now - prefs.lastUpdateCheck < 12L * 3600 * 1000) return
         prefs.lastUpdateCheck = now
-        Updater.check { latest, _ ->
+        Updater.check { latest, apkUrl, _ ->
             if (latest != null && !isFinishing && !isDestroyed &&
                 Updater.isNewer(latest, Updater.installedVersion(this))
             ) {
+                latestApkUrl = apkUrl
                 showUpdateDialog(latest)
             }
         }
@@ -562,11 +565,14 @@ class MainActivity : BaseActivity() {
 
     private fun checkUpdateManually() {
         toast("Memeriksa pembaruan...")
-        Updater.check { latest, err ->
+        Updater.check { latest, apkUrl, err ->
             if (isFinishing || isDestroyed) return@check
             when {
                 latest == null -> toast(err ?: "Gagal memeriksa pembaruan")
-                Updater.isNewer(latest, Updater.installedVersion(this)) -> showUpdateDialog(latest)
+                Updater.isNewer(latest, Updater.installedVersion(this)) -> {
+                    latestApkUrl = apkUrl
+                    showUpdateDialog(latest)
+                }
                 else -> toast("Aplikasi sudah versi terbaru")
             }
         }
@@ -579,7 +585,10 @@ class MainActivity : BaseActivity() {
                 "Versi ${latest.removePrefix("v")} sudah tersedia (terpasang: ${Updater.installedVersion(this)}). " +
                     "Unduh sekarang? Setelah selesai diunduh, buka file-nya untuk memasang. Data Anda tetap aman."
             )
-            .setPositiveButton("Unduh") { _, _ -> openUrl(Updater.APK_URL, "Tidak bisa membuka browser") }
+            .setPositiveButton("Unduh") { _, _ ->
+                val url = latestApkUrl ?: "https://github.com/aksarapenuhmakna-sudo/nota-sederhana/releases/latest"
+                openUrl(url, "Tidak bisa membuka browser")
+            }
             .setNegativeButton("Nanti", null)
             .showStyled()
     }

@@ -9,14 +9,13 @@ import java.net.URL
 
 /**
  * Pembaruan lewat GitHub Releases.
- * Alur: workflow GitHub membuat rilis (tag vX.Y) berisi NotaSederhana.apk setiap ada push ke main.
+ * Alur: workflow GitHub membuat rilis (tag vX.Y) berisi nota-vX.Y.apk setiap ada push ke main.
  * Aplikasi membaca tag rilis terbaru, membandingkannya dengan versi terpasang, lalu membuka tautan unduhan.
  * Repository harus public agar bisa dibaca tanpa token.
  */
 object Updater {
     const val OWNER = "aksarapenuhmakna-sudo"
     const val REPO = "nota-sederhana"
-    const val APK_URL = "https://github.com/$OWNER/$REPO/releases/latest/download/NotaSederhana.apk"
     private const val API = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
 
     fun installedVersion(ctx: Context): String = try {
@@ -25,10 +24,11 @@ object Updater {
         ""
     }
 
-    /** Hasil dikirim di thread utama: (tagTerbaru, pesanError). Salah satunya null. */
-    fun check(onResult: (String?, String?) -> Unit) {
+    /** Hasil dikirim di thread utama: (tagTerbaru, apkUrl, pesanError). Salah satunya null. */
+    fun check(onResult: (String?, String?, String?) -> Unit) {
         Thread {
             var latest: String? = null
+            var apkUrl: String? = null
             var err: String? = null
             try {
                 val c = URL(API).openConnection() as HttpURLConnection
@@ -39,7 +39,19 @@ object Updater {
                 val code = c.responseCode
                 if (code == 200) {
                     val body = c.inputStream.bufferedReader().use { it.readText() }
-                    latest = JSONObject(body).getString("tag_name")
+                    val json = JSONObject(body)
+                    latest = json.getString("tag_name")
+                    // Cari asset APK dengan pattern nota-v*.apk
+                    val assets = json.getJSONArray("assets")
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(i)
+                        val name = asset.getString("name")
+                        if (name.startsWith("nota-v") && name.endsWith(".apk")) {
+                            apkUrl = asset.getString("browser_download_url")
+                            break
+                        }
+                    }
+                    if (apkUrl == null) err = "File APK tidak ditemukan di rilis"
                 } else if (code == 404) {
                     err = "Belum ada rilis di GitHub"
                 } else {
@@ -49,7 +61,7 @@ object Updater {
             } catch (e: Exception) {
                 err = "Tidak bisa terhubung ke internet"
             }
-            Handler(Looper.getMainLooper()).post { onResult(latest, err) }
+            Handler(Looper.getMainLooper()).post { onResult(latest, apkUrl, err) }
         }.start()
     }
 

@@ -22,11 +22,11 @@ jobs:
         run: |
           VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           echo "VER=$VER" >> "$GITHUB_ENV"
-          cp app/build/outputs/apk/debug/app-debug.apk NotaSederhana.apk
+          cp app/build/outputs/apk/debug/app-debug.apk nota-v${VER}.apk
       - name: Rilis otomatis (dipakai fitur pembaruan di aplikasi)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VER }}
           name: Nota Sederhana ${{ env.VER }}
-          files: NotaSederhana.apk
+          files: nota-v${{ env.VER }}.apk
           make_latest: true
