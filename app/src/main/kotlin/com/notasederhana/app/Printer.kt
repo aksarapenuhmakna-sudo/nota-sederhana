@@ -94,6 +94,7 @@ object ReceiptFormat {
         for (i in r.items) {
             for (x in wrap(ascii(i.name), w)) left(x)
             left(lr("  ${i.qty} x ${num(i.price)}", num(i.price * i.qty), w))
+            if (i.disc > 0) left(lr("  Diskon", "-" + num(i.disc), w))
         }
         rule()
         if (r.discount > 0) {

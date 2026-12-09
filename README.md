@@ -4,7 +4,7 @@ Aplikasi nota penjualan sederhana. Native Android (Kotlin), tanpa library tambah
 
 ## Fitur
 - Master produk (nama, kode, harga, satuan, stok, opsi tanpa stok untuk jasa)
-- Nota baru: data pembeli (nama, alamat, no HP), tambah barang, diskon (Rp atau %), bayar, kembalian
+- Nota baru: data pembeli (nama, alamat, no HP), tambah barang, diskon per barang (Rp atau %), bayar, kembalian
 - Stok berkurang otomatis saat nota disimpan, bertambah saat Barang Masuk dicatat, dikembalikan saat nota dihapus
 - Cetak ke printer thermal Bluetooth 58/80 mm (ESC/POS), termasuk logo toko
 - Header: logo, nama, alamat toko, data pembeli. Footer: teks bebas

@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -24,12 +25,19 @@ class NewReceiptActivity : BaseActivity() {
     private lateinit var addrEt: EditText
     private lateinit var phoneEt: EditText
 
-    private var discPct = false
-    private lateinit var discEt: EditText
-    private lateinit var pctBtn: android.widget.Button
-    private lateinit var rpBtn: android.widget.Button
     private lateinit var subTv: TextView
     private lateinit var discTv: TextView
+
+    // diskon per barang: mode (true = %), nilai yang diketik
+    private val dPct = ArrayList<Boolean>()
+    private val dVal = ArrayList<Long>()
+
+    private fun lineDisc(idx: Int): Long {
+        val i = items[idx]
+        val gross = i.price * i.qty
+        val v = dVal[idx]
+        return if (dPct[idx]) minOf(v, 100L) * gross / 100L else minOf(v, gross)
+    }
 
     private fun subtotal(): Long {
         var t = 0L
@@ -38,21 +46,20 @@ class NewReceiptActivity : BaseActivity() {
     }
 
     private fun discount(): Long {
-        val s = subtotal()
-        val v = digits(discEt.text)
-        return if (discPct) minOf(v, 100L) * s / 100L else minOf(v, s)
+        var t = 0L
+        for (k in items.indices) t += lineDisc(k)
+        return t
     }
 
     private fun total(): Long = subtotal() - discount()
 
-    private fun styleToggle() {
+    private fun styleToggle(pct: Button, rpb: Button, isPct: Boolean) {
         val on = roundBg(Pal.accent)
         val off = roundBg(Pal.surface, Pal.line)
-        pctBtn.background = if (discPct) on else off
-        pctBtn.setTextColor(if (discPct) android.graphics.Color.WHITE else Pal.fg)
-        rpBtn.background = if (discPct) off else on
-        rpBtn.setTextColor(if (discPct) Pal.fg else android.graphics.Color.WHITE)
-        discEt.hint = if (discPct) "Diskon (0-100 %)" else "Diskon (nilai Rp)"
+        pct.background = if (isPct) on else off
+        pct.setTextColor(if (isPct) android.graphics.Color.WHITE else Pal.fg)
+        rpb.background = if (isPct) off else on
+        rpb.setTextColor(if (isPct) Pal.fg else android.graphics.Color.WHITE)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,25 +99,8 @@ class NewReceiptActivity : BaseActivity() {
         sr.addView(subTv)
         pay.addView(sr.margin(b = 10))
 
-        val dr = hbox()
-        discEt = edit("Diskon (nilai Rp)", numeric = true).apply { moneyFormat { updateTotals() } }
-        dr.addView(discEt, lp(0, WRAP, 1f))
-        pctBtn = btn("%") {
-            discPct = true
-            styleToggle()
-            updateTotals()
-        }.apply { minWidth = dp(52); minimumWidth = dp(52) }
-        rpBtn = btn("Rp") {
-            discPct = false
-            styleToggle()
-            updateTotals()
-        }.apply { minWidth = dp(52); minimumWidth = dp(52) }
-        dr.addView(rpBtn, lp(WRAP, WRAP).apply { leftMargin = dp(8) })
-        dr.addView(pctBtn, lp(WRAP, WRAP).apply { leftMargin = dp(4) })
-        pay.addView(dr.margin(b = 4))
-        discTv = tv("Potongan: -" + rp(0), 12f, false, Pal.muted)
+        discTv = tv("Total diskon: -" + rp(0), 13f, false, Pal.muted)
         pay.addView(discTv.margin(b = 10))
-        styleToggle()
 
         val tr = hbox()
         tr.addView(tv("Total", 15f), lp(0, WRAP, 1f))
@@ -149,7 +139,7 @@ class NewReceiptActivity : BaseActivity() {
     private fun updateTotals() {
         val t = total()
         subTv.text = rp(subtotal())
-        discTv.text = "Potongan: -" + rp(discount())
+        discTv.text = "Total diskon: -" + rp(discount())
         totalTv.text = rp(t)
         val paid = if (paidEt.text.isNullOrBlank()) t else digits(paidEt.text)
         val diff = paid - t
@@ -170,12 +160,13 @@ class NewReceiptActivity : BaseActivity() {
             head.addView(tv("×", 24f, true, Pal.danger).apply {
                 setPadding(dp(12), dp(4), dp(4), dp(4))
                 setOnClickListener {
-                    items.removeAt(idx)
+                    items.removeAt(idx); dPct.removeAt(idx); dVal.removeAt(idx)
                     renderItems()
                 }
             })
             c.addView(head)
             c.addView(tv(rp(item.price) + " / satuan", 12f, false, Pal.muted).margin(b = 8))
+            val lineTv = tv("", 12f, false, Pal.muted)
             val row = hbox()
             row.addView(btn("−") { changeQty(idx, -1) }.apply { minWidth = dp(48); minimumWidth = dp(48) })
             row.addView(tv(item.qty.toString(), 18f, true).apply { gravity = Gravity.CENTER }, lp(dp(56), WRAP))
@@ -183,16 +174,48 @@ class NewReceiptActivity : BaseActivity() {
             row.addView(View(this), lp(0, 1, 1f))
             row.addView(tv(rp(item.price * item.qty), 16f, true))
             c.addView(row)
+
+            val dr = hbox()
+            val et = edit(if (dPct[idx]) "Diskon barang (0-100 %)" else "Diskon barang (Rp)", numeric = true)
+            val rpb = btn("Rp") {}.apply { minWidth = dp(52); minimumWidth = dp(52) }
+            val pcb = btn("%") {}.apply { minWidth = dp(52); minimumWidth = dp(52) }
+            if (dVal[idx] > 0) et.setText(num(dVal[idx]))
+            et.moneyFormat {
+                dVal[idx] = digits(et.text)
+                updateTotals()
+                lineTv.text = lineText(idx)
+            }
+            rpb.setOnClickListener {
+                dPct[idx] = false; et.hint = "Diskon barang (Rp)"
+                styleToggle(pcb, rpb, false); updateTotals(); lineTv.text = lineText(idx)
+            }
+            pcb.setOnClickListener {
+                dPct[idx] = true; et.hint = "Diskon barang (0-100 %)"
+                styleToggle(pcb, rpb, true); updateTotals(); lineTv.text = lineText(idx)
+            }
+            styleToggle(pcb, rpb, dPct[idx])
+            dr.addView(et, lp(0, WRAP, 1f))
+            dr.addView(rpb, lp(WRAP, WRAP).apply { leftMargin = dp(8) })
+            dr.addView(pcb, lp(WRAP, WRAP).apply { leftMargin = dp(4) })
+            c.addView(dr.margin(t = 8))
+            lineTv.text = lineText(idx)
+            c.addView(lineTv.margin(t = 4))
             itemsBox.addView(c.margin(b = 8))
         }
         updateTotals()
+    }
+
+    private fun lineText(idx: Int): String {
+        val d = lineDisc(idx)
+        val i = items[idx]
+        return if (d > 0) "Diskon -" + rp(d) + "  →  jumlah " + rp(i.price * i.qty - d) else ""
     }
 
     private fun changeQty(idx: Int, d: Int) {
         val cur = items[idx]
         val nq = cur.qty + d
         if (nq <= 0) {
-            items.removeAt(idx)
+            items.removeAt(idx); dPct.removeAt(idx); dVal.removeAt(idx)
         } else {
             val p = db.product(cur.productId)
             if (p != null && p.track && nq > p.stock) {
@@ -212,7 +235,7 @@ class NewReceiptActivity : BaseActivity() {
             return false
         }
         if (idx >= 0) items[idx] = Item(p.id, p.name, p.price, have + 1)
-        else items.add(Item(p.id, p.name, p.price, 1))
+        else { items.add(Item(p.id, p.name, p.price, 1)); dPct.add(false); dVal.add(0L) }
         renderItems()
         return true
     }
@@ -257,7 +280,8 @@ class NewReceiptActivity : BaseActivity() {
         try {
             val r = db.createReceipt(
                 nameEt.text.toString().trim(), addrEt.text.toString().trim(),
-                phoneEt.text.toString().trim(), items.toList(), discount(), paid
+                phoneEt.text.toString().trim(),
+                items.mapIndexed { k, it -> it.copy(disc = lineDisc(k)) }, paid
             )
             startActivity(
                 Intent(this, ReceiptActivity::class.java).putExtra("id", r.id).putExtra("print", print)

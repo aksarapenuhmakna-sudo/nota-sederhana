@@ -18,7 +18,7 @@ data class Product(
     val track: Boolean
 )
 
-data class Item(val productId: Long, val name: String, val price: Long, val qty: Long)
+data class Item(val productId: Long, val name: String, val price: Long, val qty: Long, val disc: Long = 0L)
 
 data class Receipt(
     val id: Long,
@@ -35,7 +35,7 @@ data class Receipt(
 
 data class StockIn(val id: Long, val date: Long, val productId: Long, val name: String, val qty: Long, val note: String)
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, NAME, null, 2) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, NAME, null, 3) {
 
     init {
         setWriteAheadLoggingEnabled(false)
@@ -55,7 +55,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, NAME, null, 2
         )
         db.execSQL(
             "CREATE TABLE receipt_items(id INTEGER PRIMARY KEY AUTOINCREMENT, receipt_id INTEGER NOT NULL, " +
-                "product_id INTEGER NOT NULL, name TEXT NOT NULL, price INTEGER NOT NULL, qty INTEGER NOT NULL)"
+                "product_id INTEGER NOT NULL, name TEXT NOT NULL, price INTEGER NOT NULL, qty INTEGER NOT NULL, " +
+                "disc INTEGER NOT NULL DEFAULT 0)"
         )
         db.execSQL(
             "CREATE TABLE stock_in(id INTEGER PRIMARY KEY AUTOINCREMENT, date INTEGER NOT NULL, " +
@@ -66,6 +67,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, NAME, null, 2
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE receipts ADD COLUMN discount INTEGER NOT NULL DEFAULT 0")
+        }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE receipt_items ADD COLUMN disc INTEGER NOT NULL DEFAULT 0")
         }
     }
 
@@ -125,7 +129,6 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, NAME, null, 2
         buyerAddress: String,
         buyerPhone: String,
         items: List<Item>,
-        discount: Long,
         paid: Long
     ): Receipt {
         val d = writableDatabase
@@ -148,8 +151,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, NAME, null, 2
             }
             val no = prefix + seq.toString().padStart(3, '0')
             var sub = 0L
-            for (i in items) sub += i.price * i.qty
-            val disc = discount.coerceIn(0L, sub)
+            var disc = 0L
+            val clean = items.map { it.copy(disc = it.disc.coerceIn(0L, it.price * it.qty)) }
+            for (i in clean) {
+                sub += i.price * i.qty
+                disc += i.disc
+            }
             val total = sub - disc
 
             val cv = ContentValues()
@@ -163,13 +170,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, NAME, null, 2
             cv.put("discount", disc)
             val rid = d.insert("receipts", null, cv)
 
-            for (i in items) {
+            for (i in clean) {
                 val iv = ContentValues()
                 iv.put("receipt_id", rid)
                 iv.put("product_id", i.productId)
                 iv.put("name", i.name)
                 iv.put("price", i.price)
                 iv.put("qty", i.qty)
+                iv.put("disc", i.disc)
                 d.insert("receipt_items", null, iv)
                 d.execSQL(
                     "UPDATE products SET stock=stock-? WHERE id=? AND track=1",
@@ -177,7 +185,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, NAME, null, 2
                 )
             }
             d.setTransactionSuccessful()
-            return Receipt(rid, no, now, buyerName, buyerAddress, buyerPhone, total, paid, items, disc)
+            return Receipt(rid, no, now, buyerName, buyerAddress, buyerPhone, total, paid, clean, disc)
         } finally {
             d.endTransaction()
         }
@@ -193,9 +201,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, NAME, null, 2
     fun receipt(id: Long): Receipt? {
         val items = ArrayList<Item>()
         readableDatabase.rawQuery(
-            "SELECT product_id, name, price, qty FROM receipt_items WHERE receipt_id=? ORDER BY id",
+            "SELECT product_id, name, price, qty, disc FROM receipt_items WHERE receipt_id=? ORDER BY id",
             arrayOf(id.toString())
-        ).use { c -> while (c.moveToNext()) items.add(Item(c.getLong(0), c.getString(1), c.getLong(2), c.getLong(3))) }
+        ).use { c -> while (c.moveToNext()) items.add(Item(c.getLong(0), c.getString(1), c.getLong(2), c.getLong(3), c.getLong(4))) }
         readableDatabase.rawQuery("SELECT $receiptCols FROM receipts WHERE id=?", arrayOf(id.toString()))
             .use { c -> if (c.moveToFirst()) return readReceipt(c, items) }
         return null
