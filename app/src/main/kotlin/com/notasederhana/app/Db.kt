@@ -221,6 +221,16 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, NAME, null, 3
         return out
     }
 
+    /** Daftar nota dalam rentang waktu, urut dari yang paling awal (untuk laporan). */
+    fun receiptsBetween(from: Long, to: Long): List<Receipt> {
+        val out = ArrayList<Receipt>()
+        readableDatabase.rawQuery(
+            "SELECT $receiptCols FROM receipts WHERE date>=? AND date<? ORDER BY date ASC",
+            arrayOf(from.toString(), to.toString())
+        ).use { c -> while (c.moveToNext()) out.add(readReceipt(c, emptyList())) }
+        return out
+    }
+
     fun deleteReceipt(id: Long) {
         val r = receipt(id) ?: return
         val d = writableDatabase

@@ -9,6 +9,7 @@ Aplikasi nota penjualan sederhana. Native Android (Kotlin), tanpa library tambah
 - Cetak ke printer thermal Bluetooth 58/80 mm (ESC/POS), termasuk logo toko
 - Header: logo, nama, alamat toko, data pembeli. Footer: teks bebas
 - Riwayat nota, total hari ini dan bulan ini, stok menipis
+- Laporan penjualan per bulan: nomor nota, tanggal, nama pembeli, jumlah transaksi, total penjualan, serta unduh XLS/PDF
 - Bagikan nota lewat teks atau WhatsApp, cadangan dan pemulihan data
 - Halaman Atur: traktir kopi (QR), WhatsApp bantuan, versi aplikasi, periksa pembaruan
 

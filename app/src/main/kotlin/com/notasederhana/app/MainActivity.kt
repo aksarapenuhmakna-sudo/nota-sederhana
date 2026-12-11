@@ -36,18 +36,23 @@ class MainActivity : BaseActivity() {
     private lateinit var navPills: List<FrameLayout>
     private val navOutline = listOf(
         R.drawable.ic_nav_home, R.drawable.ic_nav_box, R.drawable.ic_nav_inbox,
-        R.drawable.ic_nav_receipt, R.drawable.ic_nav_settings
+        R.drawable.ic_nav_receipt, R.drawable.ic_nav_report, R.drawable.ic_nav_settings
     )
     private val navFilled = listOf(
         R.drawable.ic_nav_home_fill, R.drawable.ic_nav_box_fill, R.drawable.ic_nav_inbox_fill,
-        R.drawable.ic_nav_receipt_fill, R.drawable.ic_nav_settings_fill
+        R.drawable.ic_nav_receipt_fill, R.drawable.ic_nav_report_fill, R.drawable.ic_nav_settings_fill
     )
     private var current = 0
-    private val tabNames = listOf("Beranda", "Produk", "Masuk", "Nota", "Atur")
+    private val tabNames = listOf("Beranda", "Produk", "Masuk", "Nota", "Laporan", "Atur")
 
     private val REQ_LOGO = 11
     private val REQ_BACKUP = 12
     private val REQ_RESTORE = 13
+    private val REQ_EXPORT = 14
+
+    private var reportYear = Calendar.getInstance().get(Calendar.YEAR)
+    private var reportMonth = Calendar.getInstance().get(Calendar.MONTH)
+    private var pendingExport: ByteArray? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.AppTheme)
@@ -119,6 +124,7 @@ class MainActivity : BaseActivity() {
             1 -> productsView()
             2 -> stockInView()
             3 -> historyView()
+            4 -> reportView()
             else -> settingsView()
         }
         content.addView(v, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -401,6 +407,112 @@ class MainActivity : BaseActivity() {
         return sv
     }
 
+    // ---------- Laporan penjualan ----------
+
+    private fun monthBounds(year: Int, month: Int): Pair<Long, Long> {
+        val cal = Calendar.getInstance().apply { clear(); set(year, month, 1, 0, 0, 0) }
+        val start = cal.timeInMillis
+        cal.add(Calendar.MONTH, 1)
+        return Pair(start, cal.timeInMillis)
+    }
+
+    private fun reportView(): View {
+        val (sv, col) = page("Laporan Penjualan")
+        val (start, end) = monthBounds(reportYear, reportMonth)
+        val rows = db.receiptsBetween(start, end)
+        val summary = db.sales(start, end)
+        val monthLabel = fmtMonth(start)
+
+        val nav = hbox()
+        nav.addView(btn("‹") {
+            reportMonth--
+            if (reportMonth < 0) {
+                reportMonth = 11
+                reportYear--
+            }
+            show(4)
+        })
+        nav.addView(tv(monthLabel, 16f, true).apply { gravity = Gravity.CENTER }, lp(0, WRAP, 1f))
+        nav.addView(btn("›") {
+            reportMonth++
+            if (reportMonth > 11) {
+                reportMonth = 0
+                reportYear++
+            }
+            show(4)
+        })
+        col.addView(nav.margin(b = 12))
+
+        col.addView(section("Daftar nota"))
+        val table = card()
+        val head = hbox()
+        head.addView(tv("Nomor Nota", 12f, true, Pal.muted), lp(0, WRAP, 1.3f))
+        head.addView(tv("Tanggal", 12f, true, Pal.muted), lp(0, WRAP, 1f))
+        head.addView(tv("Nama Pembeli", 12f, true, Pal.muted), lp(0, WRAP, 1.4f))
+        table.addView(head.margin(b = 6))
+        table.addView(View(this).apply { setBackgroundColor(Pal.line) }, lp(MATCH, dp(1)).apply { bottomMargin = dp(6) })
+
+        if (rows.isEmpty()) {
+            table.addView(tv("Belum ada nota pada bulan ini.", 14f, false, Pal.muted).margin(t = 4, b = 4))
+        } else {
+            for (r in rows) {
+                val row = hbox()
+                row.addView(tv(r.no, 13f, true), lp(0, WRAP, 1.3f))
+                row.addView(tv(fmtDateShort(r.date), 13f), lp(0, WRAP, 1f))
+                row.addView(tv(r.buyerName.ifBlank { "-" }, 13f), lp(0, WRAP, 1.4f))
+                table.addView(row.margin(t = 5, b = 5))
+            }
+        }
+        col.addView(table)
+
+        val sum = card().margin(t = 12)
+        val r1 = hbox()
+        r1.addView(tv("Jumlah Transaksi", 14f, false, Pal.muted), lp(0, WRAP, 1f))
+        r1.addView(tv("${summary.second} nota", 15f, true))
+        sum.addView(r1.margin(b = 6))
+        val r2 = hbox()
+        r2.addView(tv("Total Penjualan", 14f, false, Pal.muted), lp(0, WRAP, 1f))
+        r2.addView(tv(rp(summary.first), 16f, true, Pal.accent))
+        sum.addView(r2)
+        col.addView(sum)
+
+        val exp = hbox()
+        exp.addView(btn("Unduh XLS") { exportReport(true) }, lp(0, WRAP, 1f).apply { rightMargin = dp(6) })
+        exp.addView(btn("Unduh PDF") { exportReport(false) }, lp(0, WRAP, 1f).apply { leftMargin = dp(6) })
+        col.addView(exp.margin(t = 14))
+        col.addView(tv("Laporan Penjualan $monthLabel", 12f, false, Pal.muted).apply { gravity = Gravity.CENTER }.margin(t = 8))
+        return sv
+    }
+
+    private fun exportReport(xls: Boolean) {
+        val (start, end) = monthBounds(reportYear, reportMonth)
+        val rows = db.receiptsBetween(start, end)
+        if (rows.isEmpty()) {
+            toast("Tidak ada transaksi pada bulan ini")
+            return
+        }
+        val summary = db.sales(start, end)
+        val title = "Laporan Penjualan ${fmtMonth(start)}"
+        val base = "Laporan-Penjualan-" + fmtMonth(start).replace(" ", "-")
+        toast("Menyiapkan laporan...")
+        Thread {
+            try {
+                val bytes = if (xls) Export.xls(title, rows, summary.second, summary.first)
+                else Export.pdf(title, rows, summary.second, summary.first)
+                runOnUiThread {
+                    pendingExport = bytes
+                    val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType(if (xls) "application/vnd.ms-excel" else "application/pdf")
+                        .putExtra(Intent.EXTRA_TITLE, base + if (xls) ".xls" else ".pdf")
+                    startActivityForResult(i, REQ_EXPORT)
+                }
+            } catch (e: Exception) {
+                runOnUiThread { toast("Gagal membuat laporan: ${e.message ?: "kesalahan"}") }
+            }
+        }.start()
+    }
+
     // ---------- Pengaturan ----------
 
     private fun settingsView(): View {
@@ -418,7 +530,7 @@ class MainActivity : BaseActivity() {
         if (lf.exists()) {
             logoRow.addView(btn("Hapus logo", danger = true) {
                 lf.delete()
-                show(4)
+                show(5)
             }, lp(0, WRAP, 1f).apply { leftMargin = dp(6) })
         }
         col.addView(logoRow.margin(b = 8))
@@ -442,7 +554,7 @@ class MainActivity : BaseActivity() {
         val pn = if (prefs.printerMac.isBlank()) "Belum dipilih" else prefs.printerName
         col.addView(tv("Printer: $pn", 14f).margin(b = 8))
         val pr = hbox()
-        pr.addView(btn("Pilih printer") { choosePrinter { show(4) } }, lp(0, WRAP, 1f).apply { rightMargin = dp(6) })
+        pr.addView(btn("Pilih printer") { choosePrinter { show(5) } }, lp(0, WRAP, 1f).apply { rightMargin = dp(6) })
         pr.addView(btn("Cetak percobaan") { printTest() }, lp(0, WRAP, 1f).apply { leftMargin = dp(6) })
         col.addView(pr.margin(b = 8))
         col.addView(tv("Pasangkan printer dulu lewat Pengaturan Bluetooth HP, lalu pilih di sini.", 12f, false, Pal.muted).margin(b = 8))
@@ -637,6 +749,13 @@ class MainActivity : BaseActivity() {
                     toast("Cadangan tersimpan")
                 }
                 REQ_RESTORE -> restoreFrom(uri)
+                REQ_EXPORT -> {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(pendingExport ?: ByteArray(0))
+                    }
+                    pendingExport = null
+                    toast("Laporan tersimpan")
+                }
             }
         } catch (e: Exception) {
             toast("Gagal: " + (e.message ?: "terjadi kesalahan"))
@@ -659,7 +778,7 @@ class MainActivity : BaseActivity() {
         c.drawBitmap(scaled, 0f, 0f, null)
         FileOutputStream(prefs.logoFile).use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
         toast("Logo disimpan")
-        show(4)
+        show(5)
     }
 
     private fun restoreFrom(uri: Uri) {

@@ -97,6 +97,8 @@ fun num(n: Long): String = NumberFormat.getInstance(ID).format(n)
 fun rp(n: Long): String = "Rp " + num(n)
 fun fmtDate(ms: Long): String = SimpleDateFormat("dd MMM yyyy HH:mm", ID).format(Date(ms))
 fun fmtDay(ms: Long): String = SimpleDateFormat("EEEE, d MMMM yyyy", ID).format(Date(ms))
+fun fmtMonth(ms: Long): String = SimpleDateFormat("MMMM yyyy", ID).format(Date(ms))
+fun fmtDateShort(ms: Long): String = SimpleDateFormat("dd/MM/yyyy", ID).format(Date(ms))
 fun dayKey(ms: Long): String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(ms))
 
 fun digits(s: CharSequence?): Long {
