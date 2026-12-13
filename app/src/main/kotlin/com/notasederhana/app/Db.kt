@@ -231,6 +231,27 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, NAME, null, 3
         return out
     }
 
+    private fun buyerValues(column: String): List<String> {
+        val out = ArrayList<String>()
+        readableDatabase.rawQuery(
+            "SELECT $column FROM receipts WHERE TRIM($column) <> '' GROUP BY $column ORDER BY MAX(date) DESC LIMIT 200",
+            null
+        ).use { c -> while (c.moveToNext()) out.add(c.getString(0)) }
+        return out
+    }
+
+    fun buyerNames(): List<String> = buyerValues("buyer_name")
+    fun buyerAddresses(): List<String> = buyerValues("buyer_address")
+    fun buyerPhones(): List<String> = buyerValues("buyer_phone")
+
+    fun lastBuyer(name: String): Receipt? {
+        readableDatabase.rawQuery(
+            "SELECT $receiptCols FROM receipts WHERE buyer_name=? ORDER BY date DESC LIMIT 1",
+            arrayOf(name)
+        ).use { c -> if (c.moveToFirst()) return readReceipt(c, emptyList()) }
+        return null
+    }
+
     fun deleteReceipt(id: Long) {
         val r = receipt(id) ?: return
         val d = writableDatabase

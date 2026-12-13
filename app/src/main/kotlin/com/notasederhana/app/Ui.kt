@@ -12,8 +12,10 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.EditText
+import android.widget.Filter
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -207,6 +209,75 @@ fun Context.edit(
     if (multiline) {
         minLines = 2
         gravity = Gravity.TOP
+    }
+}
+
+/** Kolom teks dengan saran otomatis dari data yang pernah diketik. */
+fun Context.autoEdit(
+    hint: String,
+    multiline: Boolean = false,
+    phone: Boolean = false
+): AutoCompleteTextView = AutoCompleteTextView(this).apply {
+    this.hint = hint
+    typeface = Fonts.body(this@autoEdit)
+    textSize = 16f
+    setTextColor(Pal.fg)
+    setHintTextColor(Pal.muted)
+    background = roundBg(Pal.surface, Pal.line)
+    setPadding(dp(12), dp(10), dp(12), dp(10))
+    inputType = when {
+        phone -> InputType.TYPE_CLASS_PHONE
+        multiline -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+    }
+    if (multiline) {
+        minLines = 2
+        gravity = Gravity.TOP
+    }
+    threshold = 1
+    dropDownHeight = WRAP
+    setDropDownBackgroundDrawable(roundBg(Pal.surface, Pal.line))
+}
+
+/** Adapter saran yang cocok bila teks muncul di bagian mana pun, bukan hanya awalan. */
+class SubstringAdapter(ctx: Context) : ArrayAdapter<String>(ctx, android.R.layout.simple_dropdown_item_1line) {
+    private val all = ArrayList<String>()
+
+    fun setItems(items: List<String>) {
+        all.clear()
+        all.addAll(items)
+    }
+
+    private val substringFilter = object : Filter() {
+        override fun performFiltering(constraint: CharSequence?): FilterResults {
+            val q = constraint?.toString()?.trim()?.lowercase().orEmpty()
+            val out = if (q.isEmpty()) all.take(8) else all.filter { it.lowercase().contains(q) }.take(8)
+            return FilterResults().apply {
+                values = out
+                count = out.size
+            }
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun publishResults(constraint: CharSequence?, results: FilterResults?) {
+            clear()
+            addAll(results?.values as? List<String> ?: emptyList())
+            notifyDataSetChanged()
+        }
+    }
+
+    override fun getFilter(): Filter = substringFilter
+
+    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+        val v = super.getView(position, convertView, parent)
+        Fonts.applyTree(v, context)
+        return v
+    }
+
+    override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+        val v = super.getDropDownView(position, convertView, parent)
+        Fonts.applyTree(v, context)
+        return v
     }
 }
 

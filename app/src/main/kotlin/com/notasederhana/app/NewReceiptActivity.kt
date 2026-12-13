@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.ArrayAdapter
+import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -21,9 +22,9 @@ class NewReceiptActivity : BaseActivity() {
     private lateinit var changeTv: TextView
     private lateinit var changeLabel: TextView
     private lateinit var paidEt: EditText
-    private lateinit var nameEt: EditText
-    private lateinit var addrEt: EditText
-    private lateinit var phoneEt: EditText
+    private lateinit var nameEt: AutoCompleteTextView
+    private lateinit var addrEt: AutoCompleteTextView
+    private lateinit var phoneEt: AutoCompleteTextView
 
     private lateinit var subTv: TextView
     private lateinit var discTv: TextView
@@ -79,9 +80,27 @@ class NewReceiptActivity : BaseActivity() {
         root.addView(sv, lp(MATCH, 0, 1f))
 
         col.addView(tv("PEMBELI", 12f, true, Pal.muted).margin(b = 8))
-        nameEt = edit("Nama pembeli")
-        addrEt = edit("Alamat pembeli", multiline = true)
-        phoneEt = edit("No HP pembeli", phone = true)
+        nameEt = autoEdit("Nama pembeli")
+        addrEt = autoEdit("Alamat pembeli", multiline = true)
+        phoneEt = autoEdit("No HP pembeli", phone = true)
+        nameEt.setAdapter(SubstringAdapter(this).apply { setItems(db.buyerNames()) })
+        addrEt.setAdapter(SubstringAdapter(this).apply { setItems(db.buyerAddresses()) })
+        phoneEt.setAdapter(SubstringAdapter(this).apply { setItems(db.buyerPhones()) })
+        nameEt.setOnItemClickListener { _, _, position, _ ->
+            val picked = nameEt.adapter.getItem(position)?.toString() ?: return@setOnItemClickListener
+            val last = db.lastBuyer(picked)
+            if (last != null) {
+                if (addrEt.text.isNullOrBlank()) {
+                    addrEt.setText(last.buyerAddress)
+                    addrEt.dismissDropDown()
+                }
+                if (phoneEt.text.isNullOrBlank()) {
+                    phoneEt.setText(last.buyerPhone)
+                    phoneEt.dismissDropDown()
+                }
+            }
+            nameEt.dismissDropDown()
+        }
         col.addView(nameEt.margin(b = 8))
         col.addView(addrEt.margin(b = 8))
         col.addView(phoneEt.margin(b = 8))
