@@ -4,3 +4,7 @@ local.properties
 .idea/
 *.iml
 .commandcode/
+*.jks
+*.keystore
+!app/debug.keystore
+*keystore-secrets*

@@ -16,6 +16,8 @@ import android.widget.TextView
 
 class NewReceiptActivity : BaseActivity() {
 
+    override val resizeForIme: Boolean get() = true
+
     private val items = ArrayList<Item>()
     private lateinit var itemsBox: LinearLayout
     private lateinit var totalTv: TextView

@@ -616,7 +616,9 @@ class MainActivity : BaseActivity() {
         wa.addView(waText, lp(0, WRAP, 1f))
         col.addView(wa)
 
-        col.addView(btn("Periksa pembaruan") { checkUpdateManually() }.margin(t = 10))
+        if (BuildConfig.ENABLE_GITHUB_UPDATER) {
+            col.addView(btn("Periksa pembaruan") { checkUpdateManually() }.margin(t = 10))
+        }
 
         val ver = Updater.installedVersion(this)
         col.addView(tv("Nota Sederhana  •  Versi $ver", 12f, false, Pal.muted).apply { gravity = Gravity.CENTER }.margin(t = 18))
@@ -662,6 +664,7 @@ class MainActivity : BaseActivity() {
     private var latestApkUrl: String? = null
 
     private fun autoCheckUpdate() {
+        if (!BuildConfig.ENABLE_GITHUB_UPDATER) return
         val now = System.currentTimeMillis()
         if (now - prefs.lastUpdateCheck < 12L * 3600 * 1000) return
         prefs.lastUpdateCheck = now

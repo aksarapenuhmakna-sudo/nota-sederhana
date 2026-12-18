@@ -5,11 +5,36 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 
 open class BaseActivity : Activity() {
 
     val prefs: Prefs by lazy { Prefs(this) }
     val db: Db get() = Db.get(this)
+    protected open val resizeForIme: Boolean get() = false
+
+    override fun setContentView(view: View?) {
+        super.setContentView(view)
+        if (view != null && Build.VERSION.SDK_INT >= 35) {
+            window.insetsController?.setSystemBarsAppearance(
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            )
+            val insetTypes = WindowInsets.Type.systemBars() or
+                WindowInsets.Type.displayCutout() or
+                if (resizeForIme) WindowInsets.Type.ime() else 0
+            view.setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(insetTypes)
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+            view.requestApplyInsets()
+        }
+    }
 
     private var pendingBt: (() -> Unit)? = null
 
